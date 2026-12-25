@@ -4,11 +4,13 @@ from collections.abc import Callable
 
 import pytest
 import requests
+from pydantic import ValidationError
 
 import hubai_sdk.services.instances as instance_services
 import hubai_sdk.services.models as model_services
 import hubai_sdk.services.variants as variant_services
 from hubai_sdk.errors import ResourceNotFoundError
+from hubai_sdk.utils.hubai_models import PreprocessingBlock
 
 TEST_TEAM_ID = "00000000-0000-0000-0000-000000000001"
 TEST_USER_ID = "00000000-0000-0000-0000-000000000002"
@@ -295,6 +297,54 @@ def test_get_files_returns_sdk_files_without_owner_ids(
     assert "user_id" not in type(files[0]).model_fields
     assert "team_id" not in files[0].model_dump()
     assert "user_id" not in files[0].model_dump()
+
+
+@pytest.mark.parametrize(
+    "preprocessing",
+    [
+        {},
+        {"resize_mode": None},
+        {"resize_mode": "CROP"},
+        {"resize_mode": "STRETCH"},
+        {"resize_mode": "LETTERBOX"},
+    ],
+)
+def test_get_config_preserves_resize_mode(
+    monkeypatch: pytest.MonkeyPatch, preprocessing: dict[str, str | None]
+) -> None:
+    data = {
+        "model": {
+            "metadata": {"name": "detector", "path": "model.dlc"},
+            "inputs": [
+                {
+                    "name": "image",
+                    "dtype": "uint8",
+                    "input_type": "image",
+                    "shape": [1, 352, 640, 3],
+                    "layout": "NHWC",
+                    "preprocessing": preprocessing,
+                }
+            ],
+            "outputs": [{"name": "boxes", "dtype": "float32"}],
+            "heads": None,
+        }
+    }
+    monkeypatch.setattr(
+        instance_services,
+        "_get_instance_subresource",
+        lambda identifier, subpath: data,
+    )
+
+    config = instance_services.get_config("aimi_instance")
+
+    parsed = config.model.inputs[0].preprocessing
+    assert parsed.resize_mode == preprocessing.get("resize_mode")
+    assert parsed.model_dump(exclude_unset=True) == preprocessing
+
+
+def test_preprocessing_rejects_unknown_resize_mode() -> None:
+    with pytest.raises(ValidationError, match="resize_mode"):
+        PreprocessingBlock.model_validate({"resize_mode": "UNKNOWN"})
 
 
 def test_get_config_cli_logs_config(monkeypatch: pytest.MonkeyPatch) -> None:
