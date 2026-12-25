@@ -1805,6 +1805,13 @@ class PreprocessingBlock(BaseModel):
             title="Dai Type",
         ),
     ] = None
+    resize_mode: Annotated[
+        Literal["CROP", "STRETCH", "LETTERBOX"] | None,
+        Field(
+            description="Image resize policy: CROP (center crop), STRETCH, or LETTERBOX (preserve aspect ratio with padding).",
+            title="Resize Mode",
+        ),
+    ] = None
 
 
 class NumberOfShaves(IntEnum):
